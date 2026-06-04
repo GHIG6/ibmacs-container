@@ -35,16 +35,6 @@
 
 并且这些证书文件本身也要放到 `secrets/` 目录下。Compose 会把本地 `./secrets` 只读挂载到 ACS server 容器的 `/run/acs-secrets`。
 
-如果你从旧的本地 ACS 部署迁移，可以使用辅助脚本生成运行时目录：
-
-```bash
-./scripts/bootstrap-local-secrets.sh /root/acs-ubuntu ./secrets
-```
-
-执行后请检查 `secrets/rootcerts.txt`，确认里面引用的是 `/run/acs-secrets/<filename>`。
-
-注意：`secrets/` 已经在 `.gitignore` 和 `.dockerignore` 中排除，本地私钥不会被提交，也不会被打进镜像。
-
 ## 编译镜像
 
 可以直接通过 Compose 编译两个本地镜像：
