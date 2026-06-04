@@ -1,0 +1,60 @@
+services:
+  db:
+    image: ${MARIADB_IMAGE:-mariadb:10.11}
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ACS_SQL_PASSWORD:-123456}
+      MARIADB_DATABASE: ${ACS_SQL_DATABASE:-tpm2}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -uroot -p$${MARIADB_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  tpm-sim:
+    build:
+      context: .
+      target: tpm-sim
+      args:
+        UBUNTU_IMAGE: ${UBUNTU_IMAGE:-ubuntu:22.04}
+    volumes:
+      - tpm-state:/var/lib/ibmtpm
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 2321"]
+      interval: 5s
+      timeout: 2s
+      retries: 30
+
+  acs-server:
+    build:
+      context: .
+      target: acs-server
+      args:
+        UBUNTU_IMAGE: ${UBUNTU_IMAGE:-ubuntu:22.04}
+    depends_on:
+      db:
+        condition: service_healthy
+      tpm-sim:
+        condition: service_started
+    environment:
+      ACS_PORT: ${ACS_PORT:-2323}
+      ACS_SQL_HOST: db
+      ACS_SQL_PORT: 3306
+      ACS_SQL_USERID: root
+      ACS_SQL_PASSWORD: ${ACS_SQL_PASSWORD:-123456}
+      ACS_SQL_DATABASE: ${ACS_SQL_DATABASE:-tpm2}
+      TPM_INTERFACE_TYPE: socsim
+      TPM_SERVER_NAME: tpm-sim
+      TPM_SERVER_TYPE: mssim
+      TPM_COMMAND_PORT: 2321
+      TPM_PLATFORM_PORT: 2322
+    volumes:
+      - ./secrets:/run/acs-secrets:ro
+    ports:
+      - "${ACS_PORT:-2323}:2323"
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  tpm-state:

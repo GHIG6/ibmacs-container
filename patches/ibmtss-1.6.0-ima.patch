@@ -1,0 +1,199 @@
+diff --git a/utils/imalib.c b/utils/imalib.c
+index ee21dde..e52a34a 100644
+--- a/utils/imalib.c
++++ b/utils/imalib.c
+@@ -163,6 +163,14 @@ void IMA_Event_Free(ImaEvent *imaEvent)
+ 
+ void IMA_Event_Trace(ImaEvent *imaEvent, int traceTemplate)
+ {
++    uint8_t u8a_hashalg[33];
++    uint8_t u8a_hashval[129];
++    uint8_t u8a_filepathname[257];
++
++    memset(u8a_hashalg, 0, 33);
++    memset(u8a_hashval, 0, 129);
++    memset(u8a_filepathname, 0, 257);
++
+     printf("IMA_Event_Trace: PCR index %u\n", imaEvent->pcrIndex);
+     TSS_PrintAll("IMA_Event_Trace: hash",
+ 		 imaEvent->digest, sizeof(((ImaEvent *)NULL)->digest));
+@@ -177,6 +185,91 @@ void IMA_Event_Trace(ImaEvent *imaEvent, int traceTemplate)
+ 	TSS_PrintAll("IMA_Event_Trace: template data",
+ 		     imaEvent->template_data, imaEvent->template_data_len);
+     }
++
++    if (imaEvent->nameInt == 1) {
++       if ( memcmp((imaEvent->template_data + 4), "sha256", 6) == 0 ) {
++	  sprintf((char *)(u8a_hashalg + 0), "%s", (imaEvent->template_data + 4 ));
++	  *(u8a_hashalg + 6) = 0;
++          printf("IMA_Event_Trace(), hash algorithm in template data: %s\n", u8a_hashalg);
++
++          // printf("IMA_Event_Trace(), hash value in template data: \n");
++	  for (int i = 0; i < 32; i ++) {
++	     // printf("%02x ", *(imaEvent->template_data + 12 + i));	  
++	     sprintf((char *)(u8a_hashval + i*2), "%02x", *(imaEvent->template_data + 12 + i));
++	  }
++       	  // printf("\n");	  
++          printf("IMA_Event_Trace(), hash value     in template data: %s\n", u8a_hashval);
++	  
++	  sprintf((char *)(u8a_filepathname + 0), "%s", (imaEvent->template_data + 48 ));
++          printf("IMA_Event_Trace(), file path name in template data: %s\n", u8a_filepathname);
++       }	       
++    }
++
++    return;
++}
++
++void IMA_Event_Trace_01(
++	ImaEvent *imaEvent,		// in  
++    	uint8_t *u8a_hashalg, 		// in, out
++	uint32_t u32_hashalg_len, 	// in
++    	uint8_t *u8a_hashval, 		// in, out
++	uint32_t u32_hashval_len, 	// in
++    	uint8_t *u8a_filepathname,	// in, out
++	uint32_t u32_filepathname_len 	// in
++	)
++{
++    /*		
++    uint8_t u8a_hashalg[33];
++    uint8_t u8a_hashval[129];
++    uint8_t u8a_filepathname[257];
++
++    memset(u8a_hashalg, 0, 33);
++    memset(u8a_hashval, 0, 129);
++    memset(u8a_filepathname, 0, 257);
++     */
++
++    // printf("%s %d, IMA_Event_Trace_01(), started. \n", __FILE__, __LINE__);
++
++    memset(u8a_hashalg, 0, u32_hashalg_len);
++    memset(u8a_hashval, 0, u32_hashval_len);
++    memset(u8a_filepathname, 0, u32_filepathname_len);
++
++    // printf("%s %d, IMA_Event_Trace_01(), after memset()s. \n", __FILE__, __LINE__);
++
++    /*
++    printf("IMA_Event_Trace: PCR index %u\n", imaEvent->pcrIndex);
++    TSS_PrintAll("IMA_Event_Trace: hash",
++		 imaEvent->digest, sizeof(((ImaEvent *)NULL)->digest));
++
++    printf("IMA_Event_Trace: name length %u\n", imaEvent->name_len);
++    printf("IMA_Event_Trace: name %s\n", imaEvent->name);
++    printf("IMA_Event_Trace: name integer %u\n", imaEvent->nameInt);
++    printf("IMA_Event_Trace: template data length %u\n", imaEvent->template_data_len);
++
++    // in some use cases, the template_data field is not populated. 
++    // In those cases, do not trace it.
++    if (traceTemplate) {
++	TSS_PrintAll("IMA_Event_Trace: template data",
++		     imaEvent->template_data, imaEvent->template_data_len);
++    }
++     */
++
++    if (imaEvent->nameInt == 1) {
++       if ( memcmp((imaEvent->template_data + 4), "sha256", 6) == 0 ) {
++	  sprintf((char *)(u8a_hashalg + 0), "%s", (imaEvent->template_data + 4 ));
++	  *(u8a_hashalg + 6) = 0;
++          // printf("%s %d, IMA_Event_Trace_01(), hash algorithm in template data: %s\n", __FILE__, __LINE__, u8a_hashalg);
++
++	  for (int i = 0; i < 32; i ++) {
++	     sprintf((char *)(u8a_hashval + i*2), "%02x", *(imaEvent->template_data + 12 + i));
++	  }
++          // printf("%s %d, IMA_Event_Trace_01(), hash value     in template data: %s\n", __FILE__, __LINE__, u8a_hashval);
++	  
++	  sprintf((char *)(u8a_filepathname + 0), "%s", (imaEvent->template_data + 48 ));
++          // printf("%s %d, IMA_Event_Trace_01(), file path name in template data: %s\n", __FILE__, __LINE__, u8a_filepathname);
++       }	       
++    }
++
+     return;
+ }
+ 
+@@ -1502,6 +1595,8 @@ uint32_t IMA_Extend(TPMT_HA *imapcr,
+     unsigned char zeroDigest[SHA256_DIGEST_SIZE];
+     unsigned char oneDigest[SHA256_DIGEST_SIZE];
+ 
++    TPMT_HA     calculatedImaDigest;
++
+     /* FIXME sanity check TPM_IMA_PCR imaEvent->pcrIndex */
+     
+     /* extend based on the previous IMA PCR value */
+@@ -1522,22 +1617,32 @@ uint32_t IMA_Extend(TPMT_HA *imapcr,
+ 	    rc = TSS_RC_BAD_HASH_ALGORITHM;
+ 	}
+     }
++
++    if (rc == 0) {
++    	calculatedImaDigest.hashAlg = TPM_ALG_SHA256;
++    	rc = TSS_Hash_Generate(&calculatedImaDigest,
++        	                   imaEvent->template_data_len, imaEvent->template_data,
++                	           0, NULL);
++    	// printf("IMA_Extend(), TSS_Hash_Generate() rc = %d \n", rc);
++    }
++
+     if (rc == 0) {
+ 	notAllZero = memcmp(imaEvent->digest, zeroDigest, SHA1_DIGEST_SIZE);
+ 	imapcr->hashAlg = hashAlg;
+-#if 1
++#if 0
+ 	TSS_PrintAll("IMA_Extend: Start PCR", (uint8_t *)&imapcr->digest, digestSize);
+ 	TSS_PrintAll("IMA_Extend: SHA-256 Pad", zeroDigest, zeroPad);
+ #endif
+ 	if (notAllZero) {
+-	    TSS_PrintAll("IMA_Extend: Extend", (uint8_t *)&imaEvent->digest, SHA1_DIGEST_SIZE);
++	    // TSS_PrintAll("IMA_Extend: Extend", (uint8_t *)&imaEvent->digest, SHA1_DIGEST_SIZE);
+ 	    rc = TSS_Hash_Generate(imapcr,
+ 				   digestSize, (uint8_t *)&imapcr->digest,
+-				   SHA1_DIGEST_SIZE, &imaEvent->digest,
++				   // SHA1_DIGEST_SIZE, &imaEvent->digest,
+ 				   /* SHA-1 PCR extend gets zero padded */
+-				   zeroPad, zeroDigest,
++				   // zeroPad, zeroDigest,
++				   SHA256_DIGEST_SIZE, (uint8_t *)&calculatedImaDigest.digest,
+ 				   0, NULL);
+-#if 1
++#if 0
+ 	    TSS_PrintAll("IMA_Extend: notAllZero End PCR",
+ 			 (uint8_t *)&imapcr->digest, digestSize);
+ #endif
+@@ -1545,14 +1650,15 @@ uint32_t IMA_Extend(TPMT_HA *imapcr,
+ 	/* IMA has a quirk where, when it places all all zero digest into the measurement log, it
+ 	   extends all ones into IMA PCR */
+ 	else {
+-	    TSS_PrintAll("IMA_Extend: Extend", (uint8_t *)oneDigest, SHA1_DIGEST_SIZE);
++	    // TSS_PrintAll("IMA_Extend: Extend", (uint8_t *)oneDigest, SHA1_DIGEST_SIZE);
+ 	    rc = TSS_Hash_Generate(imapcr,
+ 				   digestSize, (uint8_t *)&imapcr->digest,
+-				   SHA1_DIGEST_SIZE, oneDigest,
++				   // SHA1_DIGEST_SIZE, oneDigest,
+ 				   /* SHA-1 gets zero padded */
+-				   zeroPad, zeroDigest,
++				   // zeroPad, zeroDigest,
++				   SHA256_DIGEST_SIZE, oneDigest,
+ 				   0, NULL);
+-#if 1
++#if 0
+ 	    TSS_PrintAll("IMA_Extend: allZero End PCR",
+ 			 (uint8_t *)&imapcr->digest, digestSize);
+ #endif
+diff --git a/utils/imalib.h b/utils/imalib.h
+index 046ba9d..dfd8473 100644
+--- a/utils/imalib.h
++++ b/utils/imalib.h
+@@ -179,6 +179,16 @@ extern "C" {
+     void IMA_Event_Init(ImaEvent *imaEvent);
+     void IMA_Event_Free(ImaEvent *imaEvent);
+     void IMA_Event_Trace(ImaEvent *imaEvent, int traceTemplate);
++    // void IMA_Event_Trace_01(ImaEvent *imaEvent, int traceTemplate);
++    void IMA_Event_Trace_01(
++	ImaEvent *imaEvent,		// in  
++    	uint8_t *u8a_hashalg, 		// in, out
++	uint32_t u32_hashalg_len, 	// in
++    	uint8_t *u8a_hashval, 		// in, out
++	uint32_t u32_hashval_len, 	// in
++    	uint8_t *u8a_filepathname,	// in, out
++	uint32_t u32_filepathname_len 	// in
++	);
+     void IMA_TemplateData_Init(ImaTemplateData *imaTemplateData);
+     void IMA_TemplateData_Trace(ImaTemplateData *imaTemplateData,
+ 				unsigned int nameInt);

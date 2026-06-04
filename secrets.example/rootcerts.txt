@@ -1,0 +1,2 @@
+/run/acs-secrets/swtpm-localca-rootca-cert.pem
+/run/acs-secrets/issuercert.pem
